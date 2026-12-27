@@ -1,0 +1,70 @@
+namespace rexhtml
+
+// Example app. The same coordinates drive both the CSS and the click targets.
+@derive(Copy)
+pub struct Palette {
+    pub theme: u64 = 0
+    pub selected: u64 = 2
+}
+
+pub fn change(mut app: Palette, move action: str) {
+    match action {
+        "j" | "right" | "scroll_down" => { app.selected = (app.selected+1)%5 }
+        "k" | "left" | "scroll_up" => { app.selected = (app.selected+4)%5 }
+        "t" | "enter" | "theme" => { app.theme = (app.theme+1)%3 }
+        _ => {
+            let index = std.num.parse_u64(action) ?? return
+            if index < 5 { app.selected = index }
+        }
+    }
+}
+
+pub fn color(app: Palette) -> str {
+    let themes = ["#10324A #106875 #18A79C #76DFC0 #E0F5CB",
+                  "#471E45 #9E3556 #EE6655 #FFAF60 #FFE6A5",
+                  "#35235D #57499B #887AE1 #ABAEFF #E4DEFF"]
+    themes[app.theme].split(" ")[app.selected].clone()
+}
+
+pub fn palette(app: Palette) -> Page {
+    let names = ["Lagoon","Orchard","Iris"]
+    let accent = color(Palette {theme:app.theme,selected:3})
+    let html = """
+    <style>
+    body {margin:0;color:#f4f6fb;font:500 32px 'Avenir Next',system-ui,sans-serif}
+    div {position:absolute;box-sizing:border-box}
+    .mono {font:28px Menlo,monospace;color:#a5b1c6}
+    .btn {top:42px;left:866px;width:300px;text-align:center;border-radius:20px;
+          line-height:78px;background:#232f41;color:$accent}
+    </style>
+    <div style="left:36px;top:50px;font-size:54px;font-weight:700">${names[app.theme]}</div>
+    <div class="btn">Next palette  →</div>
+    """
+    let regions: Vec<Region> = [Region {x:866,y:42,w:300,h:78,action:"theme"}]
+    for i in 0..5 {
+        let x = 36+228*i
+        let paint = color(Palette {theme:app.theme,selected:i})
+        if i == app.selected {
+            html.push("<div style='top:153px;left:${x-6}px;width:228px;height:340px;border:4px solid white;border-radius:26px'></div>")
+        }
+        html.push("<div style='top:163px;left:${x+4}px;width:208px;height:320px;background:$paint;border-radius:16px'></div>")
+        regions.push(Region {x:x,y:158,w:216,h:330,action:"$i"})
+    }
+    html.push("""
+    <div style="top:534px;left:36px;font:700 56px Menlo,monospace">${color(app)}</div>
+    <div class="mono" style="top:557px;right:36px">SWATCH  0${app.selected+1} / 05</div>
+    <div class="mono" style="top:644px;left:36px">Click or ← → to pick   ·   T next palette   ·   Q quit</div>
+    """)
+    Page {html, regions}
+}
+
+test "palette click and theme" {
+    let app = Palette {}
+    let page = palette(app)
+    assert page.html.contains("#18A79C")
+    let action = hit(page.regions,50,200)
+    change(mut app,move action)
+    assert color(app) == "#10324A"
+    change(mut app,"theme")
+    assert color(app) == "#471E45"
+}

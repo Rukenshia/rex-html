@@ -1,0 +1,41 @@
+namespace rexhtml
+
+pub fn main() -> u8 {
+    provide { std.sys.Host, std.os.Libc, std.os.ExitCleanup, terminal.HostSys } {
+        let args = std.os.args()
+        let input = args.get_cloned(0) ?? "--help"
+        if input == "--help" || input == "-h" {
+            std.sys.Stdio.eprintln("rex-html demo | PAGE.html [-o IMAGE.png]\nUse trusted self-contained HTML. Press q to exit.")
+            return 0
+        }
+        if args.len() != 1 && (args.len() != 3 || args[1] != "-o" || !args[2].ends_with(".png")) {
+            std.sys.Stdio.eprintln("Usage: rex-html demo | PAGE.html [-o IMAGE.png]")
+            return 2
+        }
+        let app = Palette {}
+        if input == "demo" && args.len() == 1 {
+            let status = run(mut app,palette,change)
+            if status == 0 { std.sys.Stdio.write_out("${color(app)}\n") ?? return 1 }
+            return status
+        }
+        let page = if input == "demo" { palette(app) } else {
+            let html = std.sys.Fs.read_text(input) ?? {
+                std.sys.Stdio.eprintln("Could not read the HTML file.")
+                return 1
+            }
+            Page { html }
+        }
+        if args.len() == 3 {
+            if std.sys.Fs.exists(args[2]) ?? true {
+                std.sys.Stdio.eprintln("Choose a new PNG path. Output already exists.")
+                return 2
+            }
+            let _ = screenshot(page,args[2]) ?? {
+                std.sys.Stdio.eprintln("Render failed. Check blood-browser and output path.")
+                return 1
+            }
+            return 0
+        }
+        run(mut page,{ p => p.clone() },{ mut _, move _ => })
+    }
+}

@@ -1,0 +1,129 @@
+namespace rexhtml
+
+@derive(Copy)
+pub struct Invalid {}
+pub struct Page {
+    pub html: str
+    pub width: u64 = 1200
+    pub height: u64 = 720
+    pub regions: Vec<Region> = []
+}
+
+pub struct State {
+    pub page: Page
+    pub grid: Grid
+    pub pending: str = ""
+    pub current: u64 = 0
+    pub frames: Map<str,u64> = Map.new()
+    pub order: Vec<str> = []
+}
+
+pub fn screenshot(page: Page, file: str) -> str needs { std.sys.Process, std.sys.Env } fails { Invalid } {
+    if page.width == 0 || page.height == 0 || page.width > 8192 || page.height > 8192 { fail Invalid {} }
+    let cmd = std.sys.command(std.sys.Env.var("REX_HTML_BROWSER") ?? "blood-browser")
+    cmd.timeout_ns = 15000000000
+    cmd.args = ["screenshot","--transparent","--no-js","--viewport","${page.width}x${page.height}","--html",page.html.clone()]
+    if file.is_empty() { cmd.args.push("--json") }
+    else {
+        cmd.args.push("--format")
+        cmd.args.push("png")
+        cmd.args.push("-o")
+        cmd.args.push(file.clone())
+    }
+    let output = std.sys.Process.run(cmd) ?? fail Invalid {}
+    if !file.is_empty() { return "" }
+    let json = std.json.Value.parse(output.stdout) ?? fail Invalid {}
+    let data = json.get_view("base64") ?? fail Invalid {}
+    let png = data.as_str() ?? fail Invalid {}
+    if !png.starts_with("iVBOR") { fail Invalid {} }
+    for c in png.chars() {
+        if !(c >= 65 && c <= 90 || c >= 97 && c <= 122 || c >= 48 && c <= 57 || c == 43 || c == 47 || c == 61) { fail Invalid {} }
+    }
+    png
+}
+
+// Quiet mode keeps graphics replies out of the key stream. Upload the full
+// next image before replacing the visible placement in one synchronized write.
+pub fn upload(png: str, id: u64) -> str {
+    let out = ""
+    let pos: u64 = 0
+    while pos < png.len() {
+        let end = std.num.min(pos+4096,png.len())
+        let more = if end < png.len() { "1" } else { "0" }
+        let params = if pos == 0 { "a=t,i=$id,f=100,q=2," } else { "" }
+        out.push("\x1b_G${params}m=$more;")
+        out.push(png[pos..end])
+        out.push("\x1b\\")
+        pos = end
+    }
+    out
+}
+
+priv fn draw(mut s: State, cols:u64, rows:u64) needs { std.sys.Process, std.sys.Env, std.sys.Stdio } fails { Invalid, std.sys.IoError } {
+    let p = s.page
+    if p.width == 0 || p.height == 0 || p.width > 8192 || p.height > 8192 { fail Invalid {} }
+    let grid = fit(p.width,p.height,cols,rows)
+    let key = "${p.width}x${p.height}:${p.html}"
+    let id = s.frames.get_cloned(key) ?? 0
+    let stale: u64 = 0
+    if id == 0 {
+        let png = screenshot(p,"")?
+        if s.order.len() == 8 {
+            stale = s.frames.remove(s.order[0]) ?? fail Invalid {}
+            s.order = s.order.slice(1,8)
+        }
+        id = if stale == 0 { 101+s.order.len() } else { stale }
+        // A ninth slot avoids overwriting the currently visible image on eviction.
+        if id == s.current {
+            id = 101
+            while id == s.current || occupied(s,id) { id += 1 }
+        }
+        std.sys.Stdio.write_out(upload(png,id))?
+        s.frames.insert(key.clone(),id)
+        s.order.push(key.clone())
+    }
+    if id == s.current && grid.w == s.grid.w && grid.h == s.grid.h { return }
+    let ops = "\x1b[?2026h\x1b[H\x1b_Ga=p,i=$id,p=1,c=${grid.w},r=${grid.h},C=1,q=2;\x1b\\"
+    if s.current != 0 && s.current != id { ops.push("\x1b_Ga=d,d=i,i=${s.current},q=2;\x1b\\") }
+    if stale != 0 && stale != id { ops.push("\x1b_Ga=d,d=I,i=$stale,q=2;\x1b\\") }
+    ops.push("\x1b[?2026l")
+    std.sys.Stdio.write_out(ops)?
+    s.current = id
+    s.grid = grid
+}
+
+priv fn occupied(s:State, id:u64) -> bool {
+    for k in s.order { if s.frames.get_cloned(k) == .Some(id) { return true } }
+    false
+}
+
+pub fn start(page: Page, cols:u64, rows:u64) -> State needs { std.sys.Process, std.sys.Env, std.sys.Stdio } fails { Invalid, std.sys.IoError } {
+    let s = State {page:page.clone(),grid:Grid {w:0,h:0}}
+    draw(mut s,cols,rows)?
+    s
+}
+
+pub fn receive<S>(mut s:State, data:[u8], cols:u64, rows:u64, mut app:S, render:|S| -> Page, handle:|mut S, move str| -> ()) -> bool needs { std.sys.Process, std.sys.Env, std.sys.Stdio } fails { Invalid, std.sys.IoError } {
+    let changed = false
+    for byte in data {
+        let seq = feed(mut s.pending,byte)
+        if seq.is_empty() { continue }
+        let action = decode(seq,s.grid,s.page.width,s.page.height,s.page.regions)
+        if action == "q" { return true }
+        if !action.is_empty() {
+            handle(mut app,move action)
+            s.page = render(app)
+            changed = true
+        }
+    }
+    if changed || data.is_empty() { draw(mut s,cols,rows)? }
+    false
+}
+
+test "chunked uploads" {
+    let data = ""
+    for _ in 0..4097 { data.push("A") }
+    let encoded = upload(data,101)
+    assert encoded.contains("q=2,m=1;")
+    assert encoded.ends_with("\x1b_Gm=0;A\x1b\\")
+}

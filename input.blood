@@ -1,0 +1,95 @@
+namespace rexhtml
+
+pub struct Region {
+    pub x: u64
+    pub y: u64
+    pub w: u64
+    pub h: u64
+    pub action: str
+}
+
+@derive(Copy)
+pub struct Grid {
+    pub w: u64
+    pub h: u64
+}
+
+// Terminal cells are roughly twice as tall as they are wide.
+pub fn fit(width: u64, height: u64, cols: u64, rows: u64) -> Grid {
+    let available = std.num.max(2,rows)-1
+    let limit = std.num.min(120,std.num.max(2,cols)-1)
+    let w = std.num.max(1,std.num.min(limit,available*width*2/height))
+    Grid { w, h: std.num.max(1,(w*height+width)/(2*width)) }
+}
+
+pub fn hit(regions: Vec<Region>, x: u64, y: u64) -> str {
+    for n in 0..regions.len() {
+        let r = regions[regions.len()-1-n]
+        if x >= r.x && x-r.x < r.w && y >= r.y && y-r.y < r.h { return r.action.clone() }
+    }
+    ""
+}
+
+pub fn decode(seq: str, grid: Grid, width: u64, height: u64, regions: Vec<Region>) -> str {
+    if seq.len() == 1 {
+        let c = seq.byte(0)
+        if c == 3 { return "q" }
+        if c == 13 { return "enter" }
+        if c >= 32 && c <= 126 { return seq.clone() }
+        return ""
+    }
+    if seq.starts_with("\x1b[<") && seq.ends_with("M") {
+        let fields = seq[3..seq.len()-1].clone().split(";")
+        if fields.len() != 3 { return "" }
+        let b = std.num.parse_u64(fields[0]) ?? return ""
+        let col = std.num.parse_u64(fields[1]) ?? return ""
+        let row = std.num.parse_u64(fields[2]) ?? return ""
+        if col == 0 || col > grid.w || row == 0 || row > grid.h { return "" }
+        if b == 64 { return "scroll_up" }
+        if b == 65 { return "scroll_down" }
+        if b != 0 { return "" }
+        return hit(regions,(2*col-1)*width/(2*grid.w),(2*row-1)*height/(2*grid.h))
+    }
+    match seq {
+        "\x1b[A" | "\x1bOA" => "up"
+        "\x1b[B" | "\x1bOB" => "down"
+        "\x1b[C" | "\x1bOC" => "right"
+        "\x1b[D" | "\x1bOD" => "left"
+        _ => ""
+    }
+}
+
+// Input can be split inside a CSI sequence or batched with the next key.
+pub fn feed(mut pending: str, byte: u8) -> str {
+    if byte == 3 { return "\x03" }
+    if byte > 127 { return "" }
+    if byte == 27 || pending.len() >= 128 { pending = "" }
+    std.text.push_char(mut pending, std.text.Char(byte.to_u32()))
+    if pending == "\x1b" || pending == "\x1b[" || pending == "\x1bO" { return "" }
+    if pending.starts_with("\x1b[") && byte < 64 { return "" }
+    let seq = pending.clone()
+    pending = ""
+    seq
+}
+
+test "SGR targets, layering and wheel" {
+    let regions: Vec<Region> = [Region {x:0,y:0,w:300,h:200,action:"base"},Region {x:10,y:10,w:120,h:60,action:"top"}]
+    let grid = fit(1200,720,81,25)
+    assert grid.w == 80 && grid.h == 24
+    assert decode("\x1b[<0;2;1M",grid,1200,720,regions) == "top"
+    assert decode("\x1b[<0;2;1m",grid,1200,720,regions) == ""
+    assert decode("\x1b[<64;2;1M",grid,1200,720,regions) == "scroll_up"
+    assert hit(regions,130,10) == "base"
+}
+
+test "batch and split input" {
+    let pending = ""
+    let events: Vec<str> = []
+    for chunk in ["\x1b[","Cj\x1b[<0;","3;6M"] {
+        for c in chunk.chars() {
+            let seq = feed(mut pending,c.to_u8())
+            if !seq.is_empty() { events.push(seq) }
+        }
+    }
+    assert events.len() == 3 && events[0] == "\x1b[C" && events[1] == "j" && events[2] == "\x1b[<0;3;6M"
+}

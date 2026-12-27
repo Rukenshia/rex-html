@@ -1,0 +1,44 @@
+namespace rexhtml
+
+// Host owns raw mode, the alternate screen, cursor, mouse and exit cleanup.
+// Leave Kitty keyboard negotiation off: input uses ordinary CSI and SGR.
+priv fn session<S>(
+    mut host: terminal.Host,
+    mut app: S,
+    render: |S| -> Page,
+    handle: |mut S, move str| -> (),
+) needs {
+    terminal.HostSys, std.os.Libc, std.os.ExitCleanup,
+    std.sys.Process, std.sys.Env, std.sys.Stdio
+} fails { std.sys.IoError, Invalid } {
+    let size = host.size()
+    let state = start(render(app), size.ws_col.to_u64(), size.ws_row.to_u64())?
+    let input: [u8; 4096] = [0; 4096]
+    loop {
+        let n = host.read(0, mut input)
+        if n < 0 { break }
+        // Keep synthetic resize reports out of the byte stream.
+        let count = if host.last_read_was_report() { 0u64 } else { n.to_u64() }
+        let ws = host.size()
+        if receive(mut state, input[0..count], ws.ws_col.to_u64(), ws.ws_row.to_u64(), mut app, render, handle)? { break }
+    }
+}
+
+pub fn run<S>(mut app: S, render: |S| -> Page, handle: |mut S, move str| -> ()) -> u8 needs {
+    terminal.HostSys, std.os.Libc, std.os.ExitCleanup,
+    std.sys.Process, std.sys.Env, std.sys.Stdio
+} {
+    let host = terminal.Host.open_options(terminal.HostOptions { mouse: true, kitty: false, probes: false })
+    let tty = host.is_tty()
+    let result: Option<()> = if tty { try session(mut host, mut app, render, handle) } else { .None }
+    let status = terminal.Host.close(move host)
+    if !tty {
+        std.sys.Stdio.eprintln("Interactive mode requires a terminal.")
+        return 1
+    }
+    if result.is_none() || status != 0 {
+        std.sys.Stdio.eprintln("Could not display the page. Check Blood Browser and terminal graphics support.")
+        return 1
+    }
+    0
+}

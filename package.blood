@@ -1,0 +1,8 @@
+Package {
+    name: "rexhtml"
+    version: "0.1.0"
+    entry: "rexhtml.main"
+    ffi: Ffi {}
+    deps: [Dep { name: "terminal", source: .Blood, caps: [.Env], allow_ffi: true }]
+    toolchain: "0.0.25"
+}
