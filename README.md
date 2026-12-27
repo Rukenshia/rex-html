@@ -25,6 +25,78 @@ Preview a trusted, self-contained HTML file or save a PNG without opening a term
 
 Set `REX_HTML_BROWSER` to an absolute executable path if Blood Browser is unavailable on the pane's PATH.
 
+## Open a custom block in Rex
+
+Rex hosts the app in its built-in `com.superlogical.terminal.shell` block.
+The executable draws directly in that pane. No plugin installation is
+required. There is no separate `rex block new rex-html` flavor.
+
+### Split beside your shell
+
+After building, run this from the checkout **in the Rex pane you want to split**.
+Rex sets `REX_BLOCK` in that shell. Its full ID identifies both the session
+and the anchor block.
+
+```sh
+rex run -s "$REX_BLOCK" -b "$REX_BLOCK" --split=right --label "HTML" \
+  --cwd "$PWD" --env "REX_HTML_BROWSER=$(command -v blood-browser)" \
+  --shell=none -- "$PWD/rex-html" demo
+```
+
+The interactive palette opens on the right. Press **q** in the new pane to
+close it. Replace `demo` with `"$PWD/examples/hello.html"` to preview a static
+file. To launch your own compiled Blood app, replace `"$PWD/rex-html" demo`
+with the absolute path to your binary and its arguments.
+
+For a new tab, omit `-b "$REX_BLOCK" --split=right`. From outside Rex, use
+`rex ls` and `rex block ls -s SESSION` to find the full session and block IDs
+and pass them to `-s` and `-b`. All executable and file paths must exist on
+the machine running the Rex server.
+
+### Add a command palette action
+
+For a reusable launcher, run `pwd` in the checkout and `command -v blood-browser`.
+Use those paths to replace both placeholders below. Add the snippet to your
+existing Rex configuration (usually `~/.config/rex/init.lua` on macOS and Linux).
+The Lua snippet configures Rex. The app itself stays in Blood.
+
+```lua
+rex.action{
+  name = "html_preview",
+  title = "Open Rex HTML",
+  run = function(ctx)
+    local result, err = rex.session.new_split{
+      anchor_id = ctx.block_id,
+      direction = "horizontal", side = "after", focus = true,
+      layout = rex.layout.block{
+        flavor = "com.superlogical.terminal.shell",
+        label = "HTML",
+        options = {
+          shell = "none",
+          command = { "/absolute/path/to/rex-html", "demo" },
+          env = { REX_HTML_BROWSER = "/absolute/path/to/blood-browser" },
+        },
+      },
+    }
+    if err then error(err, 0) end
+    return result
+  end,
+}
+```
+
+Run `rex config check` and, if it passes, `rex config reload`. Search for
+**Open Rex HTML** in the command palette or run this in the anchor pane:
+
+```sh
+rex do -s "$REX_BLOCK" -b "$REX_BLOCK" html_preview
+```
+
+To make the action open a specific page, replace `"demo"` in the command
+array with the absolute path to the HTML file. The action starts the process
+directly, so shell expressions such as `~` and `$HOME` are not expanded.
+See [Rex custom actions](https://www.superlogical.com/rex/docs/customize/actions)
+for key bindings and action arguments.
+
 ## Build an app
 
 [palette.blood](palette.blood) is a complete example. A Blood value holds your app state. The render function returns a `Page` with HTML and optional clickable rectangles in CSS pixels. The handler updates state using the action string. Here is a minimal pair of callbacks in the same package.
