@@ -113,15 +113,23 @@ for key bindings and action arguments.
 
 ## Build an app
 
-[palette.blood](palette.blood) is a complete example. A Blood value holds your app state. The render function returns a `Page` with HTML and optional clickable rectangles in CSS pixels. The handler updates state using the action string. Here is a minimal pair of callbacks in the same package.
+The CLI lives in `cli/`. To use the library from another Blood project, add the `lib/` package.
+
+```sh
+blood pkg add https://github.com/Rukenshia/rex-html.git --branch main --path lib --name rexhtml --caps Env,Process,Stdio --allow-ffi
+```
+
+Grant the transitive terminal dependency access with `Grant { via: ["rexhtml", "terminal"], caps: [.Env], allow_ffi: true }` in your manifest if it is not already granted. Run `blood pkg lock` and commit the lockfile.
+
+[palette.blood](cli/palette.blood) is a complete example. A Blood value holds your app state. The render function returns a `Page` with HTML and optional clickable rectangles in CSS pixels. The handler updates state using the action string. Here is a minimal pair of callbacks in the same package.
 
 ```blood
-namespace rexhtml
+namespace rexcli
 
-pub fn counter(n: u64) -> Page {
-    Page {
+pub fn counter(n: u64) -> rexhtml.Page {
+    rexhtml.Page {
         html: "<body style='margin:0'><button style='width:300px;height:120px;font-size:44px'>Count: $n</button></body>"
-        regions: [Region { x: 0, y: 0, w: 300, h: 120, action: "increment" }]
+        regions: [rexhtml.Region { x: 0, y: 0, w: 300, h: 120, action: "increment" }]
     }
 }
 
@@ -130,12 +138,12 @@ pub fn increment(mut n: u64, move event: str) {
 }
 ```
 
-In the provider block in [main.blood](main.blood), initialize `let count = 0u64` and call `run(mut count, counter, increment)`. Programs using the package from a separate Blood project can use `rexhtml.run` with the same callbacks and the terminal FFI grant. The caller provides the host services.
+In the provider block in [main.blood](cli/main.blood), initialize `let count = 0u64` and call `rexhtml.run(mut count, counter, increment)`. Programs using the package from a separate Blood project can use `rexhtml.run` with the same callbacks and the terminal FFI grant. The caller provides the host services.
 
 - The viewport defaults to 1200 × 720. Set `Page.width` and `Page.height` for another size. Terminal sizing assumes cells roughly twice as tall as wide and caps the display at 120 columns.
 - Regions overlap in registration order. The last matching region wins. Mouse coordinates have terminal-cell precision.
 - Actions include printable ASCII, `enter`, `left`, `right`, `up`, `down`, `scroll_up`, `scroll_down` and region names. Lowercase `q` and Ctrl-C exit.
-- Each new HTML frame runs Blood Browser once. Static pages cache eight frames. For animation, set `Page.interval_ms` to a positive interval and handle `tick` events as in [Signal Lab](scope.blood). Animated pages cache up to 32 frames. The next frame uploads before a synchronized placement swap.
+- Each new HTML frame runs Blood Browser once. Static pages cache eight frames. For animation, set `Page.interval_ms` to a positive interval and handle `tick` events as in [Signal Lab](cli/scope.blood). Animated pages cache up to 32 frames. The next frame uploads before a synchronized placement swap.
 - Static HTML previews have no live DOM or JavaScript. Put event logic in Blood. Use small documents because the markup travels in a command-line argument. Avoid secrets and untrusted input. External resources referenced by a document may load.
 
 ## Check the project

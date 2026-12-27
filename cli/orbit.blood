@@ -1,4 +1,4 @@
-namespace rexhtml
+namespace rexcli
 
 // Fictional planetary atlas. Each entry uses the same SVG geometry.
 pub fn navigate(mut planet: u64, move key: str) {
@@ -12,7 +12,7 @@ pub fn navigate(mut planet: u64, move key: str) {
     }
 }
 
-pub fn atlas(i: u64) -> Page {
+pub fn atlas(i: u64) -> rexhtml.Page {
     let names = ["Elara","Talos","Nacre"]
     let bright = ["#ffcadf","#bdf8ff","#fff0bc"]
     let mid = ["#a268f7","#2088c2","#e57756"]
@@ -67,21 +67,21 @@ pub fn atlas(i: u64) -> Page {
     <div style="left:40px;top:390px;font:600 48px 'Avenir Next',sans-serif">${days[i]} years</div>
     <div style="left:40px;top:648px;color:#acb3cf">← →  Explore   ·   Q  Exit</div>
     """)
-    let regions: Vec<Region> = []
+    let regions: Vec<rexhtml.Region> = []
     for n in 0..3 {
         let x = 40+n*110
         let bg = if n == i { bright[i] } else { "#22253a" }
         let fg = if n == i { "#141323" } else { "#ccccdd" }
         html.push("<div style='left:${x}px;top:518px;background:$bg;color:$fg;width:90px;line-height:68px;border-radius:35px;text-align:center'>0${n+1}</div>")
-        regions.push(Region {x,y:518,w:90,h:68,action:"${n+1}"})
+        regions.push(rexhtml.Region {x,y:518,w:90,h:68,action:"${n+1}"})
     }
-    Page {html,regions}
+    rexhtml.Page {html,regions}
 }
 
 test "atlas responds to wheel and click" {
     let planet = 0u64
     navigate(mut planet,"scroll_up")
     assert planet == 2
-    navigate(mut planet,hit(atlas(planet).regions,50,550))
+    navigate(mut planet,rexhtml.hit(atlas(planet).regions,50,550))
     assert planet == 0
 }

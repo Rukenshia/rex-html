@@ -1,4 +1,4 @@
-namespace rexhtml
+namespace rexcli
 
 @derive(Copy)
 pub struct Scope {
@@ -24,7 +24,7 @@ pub fn adjust(mut s: Scope, move key: str) {
 }
 
 // Stacked traces sample a mathematical surface. There is no audio device.
-pub fn signal_page(s: Scope) -> Page {
+pub fn signal_page(s: Scope) -> rexhtml.Page {
     let names = ["Phase","Fold","Ripple"]
     let accents = ["#bcfb57","#ff9966","#59e9ff"]
     let accent = accents[s.shape]
@@ -76,12 +76,12 @@ pub fn signal_page(s: Scope) -> Page {
         html.push("<rect x='${9+j*10}' y='${432-h}' width='6' height='$h' fill='$accent' rx='2'/>")
     }
     html.push("</svg>")
-    let regions: Vec<Region> = [Region {x:942,y:10,w:244,h:84,action:" "}]
+    let regions: Vec<rexhtml.Region> = [rexhtml.Region {x:942,y:10,w:244,h:84,action:" "}]
     for i in 0..3 {
         let x = 32+i*206
         let style = if i == s.shape { "background:$accent;color:#101416;border-color:$accent" } else { "" }
         html.push("<div class='key' style='left:${x}px;width:190px;$style'>${i+1}  ${names[i]}</div>")
-        regions.push(Region {x,y:566,w:190,h:76,action:"${i+1}"})
+        regions.push(rexhtml.Region {x,y:566,w:190,h:76,action:"${i+1}"})
     }
     html.push("""
     <div class="key" style="left:728px;width:80px">−</div>
@@ -89,9 +89,9 @@ pub fn signal_page(s: Scope) -> Page {
     <div class="key" style="left:1088px;width:80px">+</div>
     <div style="left:32px;top:672px;color:#a6b0bd;font-size:21px;white-space:pre">← →  Shape     ↑ ↓  Depth     Space  Play / pause     Q  Exit</div>
     """)
-    regions.push(Region {x:728,y:566,w:80,h:76,action:"-"})
-    regions.push(Region {x:1088,y:566,w:80,h:76,action:"+"})
-    Page {html,regions,interval_ms:if s.paused { 0 } else { 33 }}
+    regions.push(rexhtml.Region {x:728,y:566,w:80,h:76,action:"-"})
+    regions.push(rexhtml.Region {x:1088,y:566,w:80,h:76,action:"+"})
+    rexhtml.Page {html,regions,interval_ms:if s.paused { 0 } else { 33 }}
 }
 
 test "scope loops, pauses and clamps depth" {
@@ -100,7 +100,7 @@ test "scope loops, pauses and clamps depth" {
     for _ in 0..12 { adjust(mut s,"up") }
     assert s.shape == 2 && s.depth == 9
     let page = signal_page(s)
-    assert hit(page.regions,75,600) == "1"
+    assert rexhtml.hit(page.regions,75,600) == "1"
     adjust(mut s,"tick")
     assert signal_page(s).html != page.html
     for _ in 0..29 { adjust(mut s,"tick") }

@@ -1,4 +1,4 @@
-namespace rexhtml
+namespace rexcli
 
 @derive(Copy)
 pub struct Trail {
@@ -15,7 +15,7 @@ pub fn explore(mut t: Trail, move key: str) {
     }
 }
 
-pub fn trail_page(t: Trail) -> Page {
+pub fn trail_page(t: Trail) -> rexhtml.Page {
     let names = ["Amber Pass","Juniper Lake","Violet Ridge"]
     let km = ["12.4","6.8","17.2"]
     let climb = ["860","210","1,240"]
@@ -77,10 +77,10 @@ pub fn trail_page(t: Trail) -> Page {
     <div class="arrow" style="left:940px">←</div><div class="arrow" style="left:1060px">→</div>
     <div style="left:50px;top:664px;color:#99b2b7;font-size:22px">← →  Route      N  Light      Q  Exit</div>
     """)
-    Page {html, regions:[
-        Region {x:940,y:540,w:100,h:110,action:"left"},
-        Region {x:1050,y:540,w:110,h:110,action:"right"},
-        Region {x:940,y:12,w:240,h:82,action:"n"}
+    rexhtml.Page {html, regions:[
+        rexhtml.Region {x:940,y:540,w:100,h:110,action:"left"},
+        rexhtml.Region {x:1050,y:540,w:110,h:110,action:"right"},
+        rexhtml.Region {x:940,y:12,w:240,h:82,action:"n"}
     ]}
 }
 

@@ -1,0 +1,6 @@
+Package {
+    name: "rexhtml"
+    version: "0.1.0"
+    ffi: Ffi {}
+    deps: [Dep { name: "terminal", source: .Blood, caps: [.Env], allow_ffi: true }]
+}
