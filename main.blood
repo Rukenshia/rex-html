@@ -5,20 +5,26 @@ pub fn main() -> u8 {
         let args = std.os.args()
         let input = args.get_cloned(0) ?? "--help"
         if input == "--help" || input == "-h" {
-            std.sys.Stdio.eprintln("rex-html demo | PAGE.html [-o IMAGE.png]\nUse trusted self-contained HTML. Press q to exit.")
+            std.sys.Stdio.eprintln("rex-html demo | scope | orbit | trails | PAGE.html [-o IMAGE.png]\nUse trusted self-contained HTML. Press q to exit.")
             return 0
         }
         if args.len() != 1 && (args.len() != 3 || args[1] != "-o" || !args[2].ends_with(".png")) {
-            std.sys.Stdio.eprintln("Usage: rex-html demo | PAGE.html [-o IMAGE.png]")
+            std.sys.Stdio.eprintln("Usage: rex-html demo | scope | orbit | trails | PAGE.html [-o IMAGE.png]")
             return 2
         }
+        let signal = Scope {}
+        let planet = 0u64
+        if input == "orbit" && args.len() == 1 { return run(mut planet,atlas,navigate) }
+        let trail = Trail {}
+        if input == "scope" && args.len() == 1 { return run(mut signal,signal_page,adjust) }
+        if input == "trails" && args.len() == 1 { return run(mut trail,trail_page,explore) }
         let app = Palette {}
         if input == "demo" && args.len() == 1 {
             let status = run(mut app,palette,change)
             if status == 0 { std.sys.Stdio.write_out("${color(app)}\n") ?? return 1 }
             return status
         }
-        let page = if input == "demo" { palette(app) } else {
+        let page = if input == "orbit" { atlas(planet) } else if input == "scope" { signal_page(signal) } else if input == "trails" { trail_page(trail) } else if input == "demo" { palette(app) } else {
             let html = std.sys.Fs.read_text(input) ?? {
                 std.sys.Stdio.eprintln("Could not read the HTML file.")
                 return 1

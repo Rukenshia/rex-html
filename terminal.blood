@@ -14,13 +14,57 @@ priv fn session<S>(
     let size = host.size()
     let state = start(render(app), size.ws_col.to_u64(), size.ws_row.to_u64())?
     let input: [u8; 4096] = [0; 4096]
+    let deadline: u64 = 0
+    let since = std.perf.now_ns()
+    let acked: u64 = 0
+    let sent: u64 = 0
+    let uploaded: u64 = 0
     loop {
-        let n = host.read(0, mut input)
+        let interval = state.page.interval_ms * 1000000
+        if interval == 0 { deadline = 0 }
+        else if deadline == 0 { deadline = std.perf.now_ns()+interval }
+        let n = host.read(deadline, mut input)
         if n < 0 { break }
         // Keep synthetic resize reports out of the byte stream.
         let count = if host.last_read_was_report() { 0u64 } else { n.to_u64() }
         let ws = host.size()
+        let now = std.perf.now_ns()
+        if host.last_read_was_report() && interval != 0 {
+            std.sys.Stdio.write_out("\x1b[H\x1b[2J")?
+            state.grid = Grid {w:0,h:0}
+            // Erasing the terminal also evicts Kitty image data in Rex.
+            state.frames = Map.new()
+            state.order = []
+            state.current = 0
+        }
+        if deadline != 0 && now >= deadline {
+            handle(mut app,"tick")
+            state.page = render(app)
+            deadline = std.num.max(deadline+interval,now+1000000)
+            draw(mut state,ws.ws_col.to_u64(),ws.ws_row.to_u64())?
+        }
+        if interval != 0 && now-since >= 1000000000 {
+            let fps = (state.acknowledged-acked)*10000000000/(now-since)
+            let rate = (state.submitted-sent)*10000000000/(now-since)
+            let line = "  ${fps/10}.${fps%10} FPS ack   /   ${rate/10}.${rate%10} sent   /   ${state.uploads-uploaded} uploads"
+            if ws.ws_col.to_u64() > line.len() {
+                std.sys.Stdio.write_out("\x1b[${state.grid.h+1};1H\x1b[2m$line\x1b[0m\x1b[K")?
+            }
+            since = now
+            sent = state.submitted
+            acked = state.acknowledged
+            uploaded = state.uploads
+        }
         if receive(mut state, input[0..count], ws.ws_col.to_u64(), ws.ws_row.to_u64(), mut app, render, handle)? { break }
+        if interval > 0 && state.page.interval_ms == 0 {
+            std.sys.Stdio.write_out("\x1b[${state.grid.h+1};1H\x1b[K")?
+        }
+        if interval == 0 {
+            since = now
+            sent = state.submitted
+            acked = state.acknowledged
+            uploaded = state.uploads
+        }
     }
 }
 

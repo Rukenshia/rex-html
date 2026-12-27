@@ -1,8 +1,13 @@
+> [!NOTE]
+> **All of this was created using Astra and is just there in case someone else wants to do exactly the same. Treat this as a proof of concept, this is still slop**
+
 # rex-html
 
 Build clickable HTML interfaces for [Rex](https://www.superlogical.com/rex) terminal panes in Blood. Blood Browser renders transparent PNGs. The Blood runtime handles terminal input, hit testing, resizing and cached image placement through the Kitty graphics protocol.
 
-![The interactive color palette, with a turquoise swatch selected](examples/palette.png)
+![Signal Lab animates while focus moves through Field Notes, Palette and Orbit in four Rex panes](examples/showcase-panes.gif)
+
+[Watch the full-resolution recording (20 seconds, 30 fps)](https://raw.githubusercontent.com/Rukenshia/rex-html/main/examples/showcase-panes.mp4)
 
 ## Try it
 
@@ -14,7 +19,16 @@ blood build -o rex-html
 ./rex-html demo
 ```
 
-Click a swatch, scroll or press **J/K** or the arrow keys to change the selection. **T** and **Enter** switch palettes. **Q** exits and prints the selected hex color. The demo is designed for a dark terminal.
+Run one command per Rex pane to recreate the recording. Press **Q** to exit any demo.
+
+| Demo | Command | Controls |
+| --- | --- | --- |
+| Signal Lab | `./rex-html scope` | Select a waveform with **1–3**, adjust depth with **↑/↓**, and pause or resume with **Space**. |
+| Field Notes | `./rex-html trails` | Browse routes with **←/→** and toggle night mode with **N**. |
+| Orbit | `./rex-html orbit` | Click a planet number or press **1–3** to switch planets. |
+| Palette | `./rex-html demo` | Click a swatch or use **J/K**. Press **T** to switch palettes. Exiting prints the selected hex color. |
+
+Signal Lab keeps animating when another pane has focus. Its FPS counter measures successful Kitty image placement acknowledgements per second. The display refresh rate may differ.
 
 Preview a trusted, self-contained HTML file or save a PNG without opening a terminal.
 
@@ -121,7 +135,7 @@ In the provider block in [main.blood](main.blood), initialize `let count = 0u64`
 - The viewport defaults to 1200 × 720. Set `Page.width` and `Page.height` for another size. Terminal sizing assumes cells roughly twice as tall as wide and caps the display at 120 columns.
 - Regions overlap in registration order. The last matching region wins. Mouse coordinates have terminal-cell precision.
 - Actions include printable ASCII, `enter`, `left`, `right`, `up`, `down`, `scroll_up`, `scroll_down` and region names. Lowercase `q` and Ctrl-C exit.
-- Each new HTML frame runs Blood Browser once. The last eight inserted frames stay cached in the terminal. The next frame uploads before a synchronized placement swap.
+- Each new HTML frame runs Blood Browser once. Static pages cache eight frames. For animation, set `Page.interval_ms` to a positive interval and handle `tick` events as in [Signal Lab](scope.blood). Animated pages cache up to 32 frames. The next frame uploads before a synchronized placement swap.
 - Static HTML previews have no live DOM or JavaScript. Put event logic in Blood. Use small documents because the markup travels in a command-line argument. Avoid secrets and untrusted input. External resources referenced by a document may load.
 
 ## Check the project

@@ -7,6 +7,7 @@ pub struct Page {
     pub width: u64 = 1200
     pub height: u64 = 720
     pub regions: Vec<Region> = []
+    pub interval_ms: u64 = 0
 }
 
 pub struct State {
@@ -14,6 +15,10 @@ pub struct State {
     pub grid: Grid
     pub pending: str = ""
     pub current: u64 = 0
+    pub submitted: u64 = 0
+    pub acknowledged: u64 = 0
+    pub uploads: u64 = 0
+    pub ack: str = ""
     pub frames: Map<str,u64> = Map.new()
     pub order: Vec<str> = []
 }
@@ -59,7 +64,7 @@ pub fn upload(png: str, id: u64) -> str {
     out
 }
 
-priv fn draw(mut s: State, cols:u64, rows:u64) needs { std.sys.Process, std.sys.Env, std.sys.Stdio } fails { Invalid, std.sys.IoError } {
+pub fn draw(mut s: State, cols:u64, rows:u64) needs { std.sys.Process, std.sys.Env, std.sys.Stdio } fails { Invalid, std.sys.IoError } {
     let p = s.page
     if p.width == 0 || p.height == 0 || p.width > 8192 || p.height > 8192 { fail Invalid {} }
     let grid = fit(p.width,p.height,cols,rows)
@@ -68,27 +73,31 @@ priv fn draw(mut s: State, cols:u64, rows:u64) needs { std.sys.Process, std.sys.
     let stale: u64 = 0
     if id == 0 {
         let png = screenshot(p,"")?
-        if s.order.len() == 8 {
+        let capacity: u64 = if p.interval_ms > 0 { 32 } else { 8 }
+        if s.order.len() >= capacity {
             stale = s.frames.remove(s.order[0]) ?? fail Invalid {}
-            s.order = s.order.slice(1,8)
+            s.order = s.order.slice(1,s.order.len())
         }
         id = if stale == 0 { 101+s.order.len() } else { stale }
-        // A ninth slot avoids overwriting the currently visible image on eviction.
+        // An extra slot avoids overwriting the currently visible image on eviction.
         if id == s.current {
             id = 101
             while id == s.current || occupied(s,id) { id += 1 }
         }
         std.sys.Stdio.write_out(upload(png,id))?
+        s.uploads += 1
         s.frames.insert(key.clone(),id)
         s.order.push(key.clone())
     }
     if id == s.current && grid.w == s.grid.w && grid.h == s.grid.h { return }
-    let ops = "\x1b[?2026h\x1b[H\x1b_Ga=p,i=$id,p=1,c=${grid.w},r=${grid.h},C=1,q=2;\x1b\\"
+    let quiet: u64 = if p.interval_ms > 0 { 0 } else { 2 }
+    let ops = "\x1b[?2026h\x1b[H\x1b_Ga=p,i=$id,p=1,c=${grid.w},r=${grid.h},C=1,q=$quiet;\x1b\\"
     if s.current != 0 && s.current != id { ops.push("\x1b_Ga=d,d=i,i=${s.current},q=2;\x1b\\") }
     if stale != 0 && stale != id { ops.push("\x1b_Ga=d,d=I,i=$stale,q=2;\x1b\\") }
     ops.push("\x1b[?2026l")
     std.sys.Stdio.write_out(ops)?
     s.current = id
+    s.submitted += 1
     s.grid = grid
 }
 
@@ -106,6 +115,20 @@ pub fn start(page: Page, cols:u64, rows:u64) -> State needs { std.sys.Process, s
 pub fn receive<S>(mut s:State, data:[u8], cols:u64, rows:u64, mut app:S, render:|S| -> Page, handle:|mut S, move str| -> ()) -> bool needs { std.sys.Process, std.sys.Env, std.sys.Stdio } fails { Invalid, std.sys.IoError } {
     let changed = false
     for byte in data {
+        if !s.ack.is_empty() {
+            if byte == 92 || s.ack.len() >= 128 {
+                if s.ack.contains(";OK") { s.acknowledged += 1 }
+                s.ack = ""
+            } else if byte >= 32 && byte < 127 {
+                std.text.push_char(mut s.ack,std.text.Char(byte.to_u32()))
+            }
+            continue
+        }
+        if byte == 95 && s.pending == "\x1b" {
+            s.ack = "_"
+            s.pending = ""
+            continue
+        }
         let seq = feed(mut s.pending,byte)
         if seq.is_empty() { continue }
         let action = decode(seq,s.grid,s.page.width,s.page.height,s.page.regions)

@@ -1,0 +1,94 @@
+namespace rexhtml
+
+@derive(Copy)
+pub struct Trail {
+    pub route: u64 = 0
+    pub night: bool = false
+}
+
+pub fn explore(mut t: Trail, move key: str) {
+    match key {
+        "left" | "k" | "scroll_up" => { t.route = (t.route+2)%3 }
+        "right" | "j" | "scroll_down" => { t.route = (t.route+1)%3 }
+        "n" | "enter" => { t.night = !t.night }
+        _ => {}
+    }
+}
+
+pub fn trail_page(t: Trail) -> Page {
+    let names = ["Amber Pass","Juniper Lake","Violet Ridge"]
+    let km = ["12.4","6.8","17.2"]
+    let climb = ["860","210","1,240"]
+    let hours = ["4h 30","2h 10","6h 45"]
+    let i = t.route
+    let skies = ["#ffa36e","#7cd5ca","#ceadff"]
+    let far = ["#c9614b","#358989","#885898"]
+    let near = ["#873e45","#225861","#523964"]
+    let sky = if t.night { "#203455" } else { skies[i] }
+    let light = if t.night { "#b5dafa" } else { "#fff0bc" }
+    let ridge = if t.night { "#405885" } else { far[i] }
+    let shadow = if t.night { "#293e63" } else { near[i] }
+    let mode = if t.night { "Day view" } else { "Night view" }
+    let html = """
+    <style>
+    body{margin:0;color:#fff4d6;font:24px Menlo,monospace}
+    div{position:absolute}
+    .value{top:576px;font:700 39px 'Avenir Next',sans-serif}
+    .arrow{top:551px;width:86px;height:86px;border:2px solid #fff4d6;border-radius:48px;text-align:center;line-height:82px;font-size:44px}
+    </style>
+    <svg style="border-radius:26px" width="1200" height="510" viewBox="0 0 1200 510">
+    <rect width="1200" height="510" fill="$sky"/>
+    """
+    if t.night {
+        for n in 0..94 {
+            let x = (n*233+27)%1200
+            let y = (n*n*37+11)%300
+            html.push("<circle cx='$x' cy='$y' r='${1+n%3}' fill='#e7eaff'/>")
+        }
+    }
+    let sun = 860-i*254
+    let peak = 263+i*155
+    html.push("""
+    <circle cx="$sun" cy="174" r="112" fill="$light"/>
+    <path d="M0 258L130 160 290 289 570 176 672 270 930 136 1200 254V510H0Z" fill="$ridge"/>
+    <path d="M0 305L${peak-128} 207 $peak 88 ${peak+121} 212 ${peak+165} 196 760 343 974 218 1200 320V510H0Z" fill="$shadow"/>
+    <path d="M${peak-128} 207L$peak 88 ${peak+121} 212 ${peak+38} 170 ${peak+56} 210 ${peak-14} 149 ${peak-47} 191 ${peak-43} 169Z" fill="$light"/>
+    <path d="M0 243L200 300 425 386 720 354 945 330 1200 196V510H0Z" fill="#204048"/>
+    <path d="M0 363L1200 357V510H0Z" fill="$sky"/>
+    <path d="M0 336L440 397 630 510H0Z M1200 280L960 366 623 446 500 510H1200Z" fill="#112c33"/>
+    """)
+    for n in 0..48 {
+        let x = n*26
+        let h = 35+(n*73)%102
+        let y = if x < 600 { 343+x/5 } else { 469-(x-600)/4 }
+        if x < 315 || x > 845 {
+            html.push("<path d='M${x+16} ${y-h}L$x $y H${x+32}Z' fill='#112c33'/>")
+        }
+    }
+    html.push("""
+    <rect y="429" width="1200" height="81" fill="#112c33"/>
+    </svg>
+    <div style="left:42px;top:24px;background:#112c33;color:#fff4d6;padding:12px 20px;letter-spacing:3px">FIELD NOTES   /   0${i+1}</div>
+    <div style="right:42px;top:24px;background:#fff3d4;color:#112c33;padding:12px 22px;border-radius:32px">$mode</div>
+    <div style="left:45px;top:391px;font:700 88px Georgia,serif;color:#fff4d6">${names[i]}</div>
+    <div style="left:50px;top:543px">DISTANCE</div><div class="value" style="left:50px">${km[i]} km</div>
+    <div style="left:330px;top:543px">ASCENT</div><div class="value" style="left:330px">${climb[i]} m</div>
+    <div style="left:610px;top:543px">DURATION</div><div class="value" style="left:610px">${hours[i]} min</div>
+    <div class="arrow" style="left:940px">←</div><div class="arrow" style="left:1060px">→</div>
+    <div style="left:50px;top:664px;color:#99b2b7;font-size:22px">← →  Route      N  Light      Q  Exit</div>
+    """)
+    Page {html, regions:[
+        Region {x:940,y:540,w:100,h:110,action:"left"},
+        Region {x:1050,y:540,w:110,h:110,action:"right"},
+        Region {x:940,y:12,w:240,h:82,action:"n"}
+    ]}
+}
+
+test "routes wrap and night mode persists" {
+    let t = Trail {}
+    explore(mut t,"n")
+    explore(mut t,"left")
+    assert trail_page(t).html.contains("Violet Ridge") && t.night
+    explore(mut t,"right")
+    assert t.route == 0
+}

@@ -1,0 +1,110 @@
+namespace rexhtml
+
+@derive(Copy)
+pub struct Scope {
+    pub shape: u64 = 0
+    pub depth: u64 = 6
+    pub frame: u64 = 0
+    pub paused: bool = false
+}
+
+pub fn adjust(mut s: Scope, move key: str) {
+    match key {
+        "tick" => { if !s.paused { s.frame = (s.frame+1)%30 } }
+        " " => { s.paused = !s.paused }
+        "1" => { s.shape = 0 }
+        "2" => { s.shape = 1 }
+        "3" => { s.shape = 2 }
+        "right" | "enter" => { s.shape = (s.shape+1)%3 }
+        "left" => { s.shape = (s.shape+2)%3 }
+        "up" | "+" | "scroll_up" => { if s.depth < 9 { s.depth += 1 } }
+        "down" | "-" | "scroll_down" => { if s.depth > 0 { s.depth -= 1 } }
+        _ => {}
+    }
+}
+
+// Stacked traces sample a mathematical surface. There is no audio device.
+pub fn signal_page(s: Scope) -> Page {
+    let names = ["Phase","Fold","Ripple"]
+    let accents = ["#bcfb57","#ff9966","#59e9ff"]
+    let accent = accents[s.shape]
+    let angle = 6.283185307*s.frame.to_f64()/30.0
+    let play = if s.paused { "▶   PLAY" } else { "Ⅱ   PAUSE" }
+    let html = """
+    <style>
+    body{margin:0;color:#f5f6ef;font:22px Menlo,monospace}
+    div{position:absolute;box-sizing:border-box}
+    .key{top:566px;height:76px;border:2px solid #3c465b;border-radius:16px;line-height:72px;text-align:center}
+    </style>
+    <svg width="86" height="90" style="position:absolute;left:28px;top:6px" stroke="$accent" stroke-width="8" stroke-linecap="round">
+    <path d="M10 40v10M25 25v40M40 11v68M55 30v30M70 39v12"/>
+    </svg>
+    <div style="left:130px;top:12px;font:700 52px 'Avenir Next',sans-serif;letter-spacing:-2px">Signal Lab</div>
+    <div style="left:465px;top:37px;color:#96a2bc">OSC  /  0${s.shape+1}</div>
+    <div style="right:40px;top:24px;color:$accent;border:2px solid $accent;border-radius:30px;padding:10px 24px">$play</div>
+    <svg style="position:absolute;top:104px;left:32px" width="1136" height="440" viewBox="0 0 1136 440">
+    <defs><linearGradient id="ray"><stop stop-color="#5a67ff"/><stop offset=".34" stop-color="#b486ff"/><stop offset=".65" stop-color="#53f9ee"/><stop offset="1" stop-color="$accent"/></linearGradient></defs>
+    """
+    for i in 0..17 {
+        let x = 8+i*70
+        html.push("<path d='M${x} 12v370' stroke='#222b39'/>")
+    }
+    for i in 0..7 {
+        let y = 12+i*61
+        html.push("<path d='M8 ${y}h1120' stroke='#222b39'/>")
+    }
+    for i in 0..32 {
+        let phase = i.to_f64()*0.13
+        let path = ""
+        for j in 0..141 {
+            let t = j.to_f64()/140.0
+            let a = 6.283185307*t
+            let envelope = std.f64.sin(a*0.5)
+            let wave = if s.shape == 0 { std.f64.sin(2.0*a+phase+angle+1.5*std.f64.sin(a+phase-angle)) }
+                else if s.shape == 1 { std.f64.sin(3.0*a-phase+angle)*std.f64.sin(a+phase-angle) }
+                else { std.f64.sin(6.0*a+3.0*std.f64.sin(a+phase)+angle) }
+            let y = 148.0 + i.to_f64()*3.2 + (24.0+s.depth.to_f64()*12.0)*wave*envelope
+            path.push("${j*8+8},${y.to_u64()} ")
+        }
+        let opacity = if i%8 == 0 { "1" } else { "0.68" }
+        html.push("<polyline points='$path' fill='none' stroke='url(#ray)' opacity='$opacity' stroke-width='2.3'/>")
+    }
+    for j in 0..112 {
+        let x = j.to_f64()*0.16
+        let amplitude = 16.0+9.0*std.f64.sin(x+angle)+6.0*std.f64.sin(3.0*x-angle)
+        let h = amplitude.to_u64()
+        html.push("<rect x='${9+j*10}' y='${432-h}' width='6' height='$h' fill='$accent' rx='2'/>")
+    }
+    html.push("</svg>")
+    let regions: Vec<Region> = [Region {x:942,y:10,w:244,h:84,action:" "}]
+    for i in 0..3 {
+        let x = 32+i*206
+        let style = if i == s.shape { "background:$accent;color:#101416;border-color:$accent" } else { "" }
+        html.push("<div class='key' style='left:${x}px;width:190px;$style'>${i+1}  ${names[i]}</div>")
+        regions.push(Region {x,y:566,w:190,h:76,action:"${i+1}"})
+    }
+    html.push("""
+    <div class="key" style="left:728px;width:80px">−</div>
+    <div style="left:858px;top:589px;color:$accent">DEPTH  0${s.depth}</div>
+    <div class="key" style="left:1088px;width:80px">+</div>
+    <div style="left:32px;top:672px;color:#a6b0bd;font-size:21px;white-space:pre">← →  Shape     ↑ ↓  Depth     Space  Play / pause     Q  Exit</div>
+    """)
+    regions.push(Region {x:728,y:566,w:80,h:76,action:"-"})
+    regions.push(Region {x:1088,y:566,w:80,h:76,action:"+"})
+    Page {html,regions,interval_ms:if s.paused { 0 } else { 33 }}
+}
+
+test "scope loops, pauses and clamps depth" {
+    let s = Scope {}
+    adjust(mut s,"left")
+    for _ in 0..12 { adjust(mut s,"up") }
+    assert s.shape == 2 && s.depth == 9
+    let page = signal_page(s)
+    assert hit(page.regions,75,600) == "1"
+    adjust(mut s,"tick")
+    assert signal_page(s).html != page.html
+    for _ in 0..29 { adjust(mut s,"tick") }
+    assert signal_page(s).html == page.html
+    adjust(mut s," ")
+    assert signal_page(s).interval_ms == 0
+}

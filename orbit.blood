@@ -1,0 +1,87 @@
+namespace rexhtml
+
+// Fictional planetary atlas. Each entry uses the same SVG geometry.
+pub fn navigate(mut planet: u64, move key: str) {
+    match key {
+        "left" | "scroll_up" => { planet = (planet+2)%3 }
+        "right" | "enter" | "scroll_down" => { planet = (planet+1)%3 }
+        "1" => { planet = 0 }
+        "2" => { planet = 1 }
+        "3" => { planet = 2 }
+        _ => {}
+    }
+}
+
+pub fn atlas(i: u64) -> Page {
+    let names = ["Elara","Talos","Nacre"]
+    let bright = ["#ffcadf","#bdf8ff","#fff0bc"]
+    let mid = ["#a268f7","#2088c2","#e57756"]
+    let dark = ["#271149","#022d57","#5c2038"]
+    let days = ["28.6","14.2","62.9"]
+    let angle = ["-21","16","-38"]
+    let html = """
+    <style>
+    body{margin:0;color:white;font:24px Menlo,monospace}
+    div{position:absolute}
+    </style>
+    <svg width="1200" height="720">
+    <defs>
+      <radialGradient id="globe" cx="26%" cy="20%" r="80%">
+        <stop stop-color="${bright[i]}"/><stop offset=".48" stop-color="${mid[i]}"/>
+        <stop offset=".9" stop-color="${dark[i]}"/><stop offset="1" stop-color="#110f28"/>
+      </radialGradient>
+      <clipPath id="disc"><circle cx="785" cy="342" r="217"/></clipPath>
+    </defs>
+    """
+    for n in 0..192 {
+        let x = 340+(n*241)%850
+        let y = (n*n*17+53*n)%706
+        html.push("<circle cx='$x' cy='$y' r='${1+n%2}' fill='#b9cdf7' opacity='0.5'/>")
+    }
+    let rings = ""
+    for n in 0..14 {
+        let w = 286+n*7
+        let thickness = if n == 4 || n == 11 { "1" } else { "5" }
+        rings.push("<ellipse cx='785' cy='342' rx='$w' ry='${w/4}' fill='none' stroke='${bright[i]}' stroke-width='$thickness' opacity='0.58'/>")
+    }
+    html.push("""
+    <g transform="rotate(${angle[i]} 785 342)">$rings</g>
+    <circle cx="785" cy="342" r="217" fill="url(#globe)" stroke="${mid[i]}" stroke-width="2"/>
+    <g transform="rotate(${angle[i]} 785 342)" clip-path="url(#disc)">
+    """)
+    for n in 0..50 {
+        let y = 110+n*9
+        let ink = if n%4 == 0 { bright[i] } else { dark[i] }
+        html.push("<path d='M540 $y Q760 ${y+95} 1030 $y' fill='none' stroke='$ink' stroke-width='${1+n%7}' opacity='0.13'/>")
+    }
+    html.push("""
+    <clipPath id="front"><rect x="370" y="342" width="830" height="170"/></clipPath>
+    </g>
+    <g transform="rotate(${angle[i]} 785 342)" clip-path="url(#front)">$rings</g>
+    <circle cx="1040" cy="90" r="43" fill="url(#globe)"/>
+    <circle cx="562" cy="563" r="21" fill="url(#globe)"/>
+    </svg>
+    <div style="left:36px;top:50px;letter-spacing:5px;color:${bright[i]}">ORBIT  /  0${i+1}</div>
+    <div style="left:32px;top:163px;font:120px Georgia,serif">${names[i]}</div>
+    <div style="left:42px;top:342px;color:#aab1cd;letter-spacing:3px">ORBITAL PERIOD</div>
+    <div style="left:40px;top:390px;font:600 48px 'Avenir Next',sans-serif">${days[i]} years</div>
+    <div style="left:40px;top:648px;color:#acb3cf">← →  Explore   ·   Q  Exit</div>
+    """)
+    let regions: Vec<Region> = []
+    for n in 0..3 {
+        let x = 40+n*110
+        let bg = if n == i { bright[i] } else { "#22253a" }
+        let fg = if n == i { "#141323" } else { "#ccccdd" }
+        html.push("<div style='left:${x}px;top:518px;background:$bg;color:$fg;width:90px;line-height:68px;border-radius:35px;text-align:center'>0${n+1}</div>")
+        regions.push(Region {x,y:518,w:90,h:68,action:"${n+1}"})
+    }
+    Page {html,regions}
+}
+
+test "atlas responds to wheel and click" {
+    let planet = 0u64
+    navigate(mut planet,"scroll_up")
+    assert planet == 2
+    navigate(mut planet,hit(atlas(planet).regions,50,550))
+    assert planet == 0
+}
